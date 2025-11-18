@@ -1,0 +1,197 @@
+//+------------------------------------------------------------------+
+//|                                     3LineStrike_Engulfing.mq5    |
+//|                                                                  |
+//+------------------------------------------------------------------+
+#property copyright "Converted from Pine Script"
+#property link      ""
+#property version   "1.00"
+#property indicator_chart_window
+#property indicator_buffers 4
+#property indicator_plots   4
+
+//--- Plot settings
+#property indicator_label1  "3s-Bull"
+#property indicator_type1   DRAW_ARROW
+#property indicator_color1  clrGreen
+#property indicator_width1  1
+
+#property indicator_label2  "3s-Bear"
+#property indicator_type2   DRAW_ARROW
+#property indicator_color2  clrRed
+#property indicator_width2  1
+
+#property indicator_label3  "Big Ass Candle Up"
+#property indicator_type3   DRAW_ARROW
+#property indicator_color3  clrGreen
+#property indicator_width3  1
+
+#property indicator_label4  "Big Ass Candle Down"
+#property indicator_type4   DRAW_ARROW
+#property indicator_color4  clrRed
+#property indicator_width4  1
+
+//--- Input parameters
+input group "3 Line Strike"
+input bool bearS = true;  // Show Bearish 3 Line Strike
+input bool bullS = true;  // Show Bullish 3 Line Strike
+
+input group "Big A$$ Candles"
+input bool bearE = true;  // Show Bearish Big A$$ Candles
+input bool bullE = true;  // Show Bullish Big A$$ Candles
+
+//--- Indicator buffers
+double Bull3LineStrikeBuffer[];
+double Bear3LineStrikeBuffer[];
+double BullEngulfingBuffer[];
+double BearEngulfingBuffer[];
+
+//+------------------------------------------------------------------+
+//| Custom indicator initialization function                         |
+//+------------------------------------------------------------------+
+int OnInit()
+{
+   //--- Indicator buffers mapping
+   SetIndexBuffer(0, Bull3LineStrikeBuffer, INDICATOR_DATA);
+   SetIndexBuffer(1, Bear3LineStrikeBuffer, INDICATOR_DATA);
+   SetIndexBuffer(2, BullEngulfingBuffer, INDICATOR_DATA);
+   SetIndexBuffer(3, BearEngulfingBuffer, INDICATOR_DATA);
+   
+   //--- Set arrow codes
+   PlotIndexSetInteger(0, PLOT_ARROW, 233);  // Up triangle
+   PlotIndexSetInteger(1, PLOT_ARROW, 234);  // Down triangle
+   PlotIndexSetInteger(2, PLOT_ARROW, 233);  // Up triangle
+   PlotIndexSetInteger(3, PLOT_ARROW, 234);  // Down triangle
+   
+   //--- Set empty value
+   PlotIndexSetDouble(0, PLOT_EMPTY_VALUE, 0);
+   PlotIndexSetDouble(1, PLOT_EMPTY_VALUE, 0);
+   PlotIndexSetDouble(2, PLOT_EMPTY_VALUE, 0);
+   PlotIndexSetDouble(3, PLOT_EMPTY_VALUE, 0);
+   
+   //--- Initialize buffers
+   ArraySetAsSeries(Bull3LineStrikeBuffer, true);
+   ArraySetAsSeries(Bear3LineStrikeBuffer, true);
+   ArraySetAsSeries(BullEngulfingBuffer, true);
+   ArraySetAsSeries(BearEngulfingBuffer, true);
+   
+   return(INIT_SUCCEEDED);
+}
+
+//+------------------------------------------------------------------+
+//| Custom indicator iteration function                              |
+//+------------------------------------------------------------------+
+int OnCalculate(const int rates_total,
+                const int prev_calculated,
+                const datetime &time[],
+                const double &open[],
+                const double &high[],
+                const double &low[],
+                const double &close[],
+                const long &tick_volume[],
+                const long &volume[],
+                const int &spread[])
+{
+   //--- Set arrays as series
+   ArraySetAsSeries(open, true);
+   ArraySetAsSeries(high, true);
+   ArraySetAsSeries(low, true);
+   ArraySetAsSeries(close, true);
+   
+   //--- Calculate starting position
+   int start = prev_calculated > 0 ? prev_calculated - 1 : 3;
+   
+   //--- Main calculation loop
+   for(int i = start; i < rates_total && !IsStopped(); i++)
+   {
+      int pos = rates_total - 1 - i;
+      
+      //--- Initialize buffers
+      Bull3LineStrikeBuffer[pos] = 0;
+      Bear3LineStrikeBuffer[pos] = 0;
+      BullEngulfingBuffer[pos] = 0;
+      BearEngulfingBuffer[pos] = 0;
+      
+      //--- Check if we have enough bars
+      if(pos < 3) continue;
+      
+      //--- 3 Line Strike Patterns
+      // Bearish 3 Line Strike
+      bool bearSig = close[pos+3] > open[pos+3] && 
+                     close[pos+2] > open[pos+2] && 
+                     close[pos+1] > open[pos+1] && 
+                     close[pos] < open[pos+1];
+      
+      // Bullish 3 Line Strike
+      bool bullSig = close[pos+3] < open[pos+3] && 
+                     close[pos+2] < open[pos+2] && 
+                     close[pos+1] < open[pos+1] && 
+                     close[pos] > open[pos+1];
+      
+      //--- Plot 3 Line Strike
+      if(bullS && bullSig)
+      {
+         Bull3LineStrikeBuffer[pos] = low[pos] - (high[pos] - low[pos]) * 0.5;
+         SendAlert("Bullish 3 Line Strike", time[pos]);
+      }
+      
+      if(bearS && bearSig)
+      {
+         Bear3LineStrikeBuffer[pos] = high[pos] + (high[pos] - low[pos]) * 0.5;
+         SendAlert("Bearish 3 Line Strike", time[pos]);
+      }
+      
+      //--- Engulfing Candles
+      if(pos < 1) continue;
+      
+      double openBarPrevious = open[pos+1];
+      double closeBarPrevious = close[pos+1];
+      double openBarCurrent = open[pos];
+      double closeBarCurrent = close[pos];
+      
+      // Bullish Engulfing
+      bool bullishEngulfing = openBarCurrent <= closeBarPrevious && 
+                             openBarCurrent < openBarPrevious && 
+                             closeBarCurrent > openBarPrevious;
+      
+      // Bearish Engulfing
+      bool bearishEngulfing = openBarCurrent >= closeBarPrevious && 
+                             openBarCurrent > openBarPrevious && 
+                             closeBarCurrent < openBarPrevious;
+      
+      //--- Plot Engulfing
+      if(bullE && bullishEngulfing)
+      {
+         BullEngulfingBuffer[pos] = low[pos] - (high[pos] - low[pos]) * 0.3;
+         SendAlert("Bullish Engulfing", time[pos]);
+      }
+      
+      if(bearE && bearishEngulfing)
+      {
+         BearEngulfingBuffer[pos] = high[pos] + (high[pos] - low[pos]) * 0.3;
+         SendAlert("Bearish Engulfing", time[pos]);
+      }
+   }
+   
+   return(rates_total);
+}
+
+//+------------------------------------------------------------------+
+//| Send alert function                                              |
+//+------------------------------------------------------------------+
+void SendAlert(string pattern, datetime barTime)
+{
+   static datetime lastAlertTime = 0;
+   
+   // Prevent duplicate alerts on the same bar
+   if(barTime == lastAlertTime)
+      return;
+      
+   lastAlertTime = barTime;
+   
+   string message = _Symbol + " " + 
+                   EnumToString((ENUM_TIMEFRAMES)_Period) + 
+                   ", " + pattern + " detected";
+   
+   Alert(message);
+}
+//+------------------------------------------------------------------+
